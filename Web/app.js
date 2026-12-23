@@ -71,6 +71,9 @@
     collapsed: new Set()
   };
 
+  // 虚拟分组「未分组」的占位路径，不代表真实目录
+  const UNGROUPED_PATH = '__ungrouped__';
+
   let revision = 0;
   let savedRevision = 0;
   let saveTimer = null;
@@ -1285,6 +1288,16 @@
     if (!element) return;
     const row = element.closest ? element.closest('.tree-row') : null;
     if (row) {
+      if (row.dataset.kind === 'virtual') {
+        post('contextMenu', {
+          kind: 'sidebar',
+          x: x,
+          y: y,
+          path: tree.workspace.path || '',
+          selectedText: ''
+        });
+        return;
+      }
       postContextMenu(row.dataset.kind === 'dir' ? 'dir' : 'file', { clientX: x, clientY: y },
         row.dataset.path, row.dataset.name);
       return;
@@ -1402,6 +1415,7 @@
 
   /// 让某个区域接收拖拽，放下即移动到该分组
   function bindDirDrop(el, dirPath) {
+    const targetDir = dirPath === UNGROUPED_PATH ? tree.workspace.path : dirPath;
     el.addEventListener('dragover', function (e) {
       if (!dragPath) return;
       e.preventDefault();
@@ -1418,7 +1432,7 @@
       el.classList.remove('drop-target');
       const from = e.dataTransfer.getData('text/plain') || dragPath;
       dragPath = null;
-      if (from && from !== dirPath) post('moveFile', { from: from, toDir: dirPath });
+      if (from && targetDir && from !== targetDir) post('moveFile', { from: from, toDir: targetDir });
     });
   }
 
@@ -1428,10 +1442,11 @@
 
     nodes.forEach(function (node) {
       const isDir = node.type === 'dir';
+      const isVirtual = isDir && !!node.virtual;
       const row = document.createElement('div');
       row.className = 'tree-row ' + (isDir ? 'dir' : 'file');
       row.style.paddingLeft = (8 + depth * 12) + 'px';
-      row.dataset.kind = isDir ? 'dir' : 'file';
+      row.dataset.kind = isVirtual ? 'virtual' : (isDir ? 'dir' : 'file');
       row.dataset.path = node.path;
       row.dataset.name = node.name;
       row.title = node.name;
@@ -1507,7 +1522,27 @@
       renderEmptyTree();
       return;
     }
-    renderTree(tree.nodes, fileTreeEl, 0);
+    renderTree(displayTreeNodes(tree.nodes), fileTreeEl, 0);
+  }
+
+  /// 根目录下散落的笔记统一收进虚拟分组「未分组」
+  function displayTreeNodes(nodes) {
+    const dirs = [];
+    const loose = [];
+    nodes.forEach(function (node) {
+      if (node.type === 'dir') dirs.push(node);
+      else loose.push(node);
+    });
+    if (loose.length) {
+      dirs.push({
+        type: 'dir',
+        virtual: true,
+        path: UNGROUPED_PATH,
+        name: '未分组',
+        children: loose
+      });
+    }
+    return dirs;
   }
 
   function createFileHere() {

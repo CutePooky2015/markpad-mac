@@ -977,36 +977,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     func windowShouldClose(_ sender: NSWindow) -> Bool {
         if snapshotPath != nil { return true }
         if bypassCloseGuard || isTerminating { return true }
-        requestMarkdown { [weak self] markdown in
+        confirmSaveBeforeExit { [weak self] canExit in
             guard let self else { return }
-            let hasContent = !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if !hasContent {
-                self.closeForReal()
-                return
-            }
-            if let url = self.currentURL {
-                try? self.writeDocument(markdown, to: url)
-                self.closeForReal()
-                return
-            }
-            let alert = NSAlert()
-            alert.messageText = "是否保存当前内容？"
-            alert.informativeText = "这份文档还没有保存到磁盘。"
-            alert.addButton(withTitle: "保存…")
-            alert.addButton(withTitle: "不保存")
-            alert.addButton(withTitle: "取消")
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
-                if self.presentSavePanel(markdown: markdown, suggestedName: nil) != nil {
-                    self.closeForReal()
-                }
-            case .alertSecondButtonReturn:
-                self.closeForReal()
-            default:
-                break
-            }
+            if canExit { self.closeForReal() }
         }
         return false
+    }
+
+    /// 退出 / 关窗前统一询问是否保存；canExit 为 true 表示可以继续退出
+    private func confirmSaveBeforeExit(_ completion: @escaping (Bool) -> Void) {
+        requestMarkdown { [weak self] markdown in
+            guard let self else { completion(true); return }
+            let hasContent = !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            guard hasContent else { completion(true); return }
+
+            let alert = NSAlert()
+            alert.messageText = "退出前要保存文件吗？"
+            if let url = self.currentURL {
+                alert.informativeText = "当前文档：\(url.lastPathComponent)"
+            } else {
+                alert.informativeText = "这份文档还没有保存到磁盘。"
+            }
+            alert.addButton(withTitle: "保存")
+            alert.addButton(withTitle: "不保存")
+            alert.addButton(withTitle: "取消")
+
+            switch alert.runModal() {
+            case .alertFirstButtonReturn:
+                if let url = self.currentURL {
+                    try? self.writeDocument(markdown, to: url)
+                    completion(true)
+                } else if self.presentSavePanel(markdown: markdown, suggestedName: nil) != nil {
+                    completion(true)
+                } else {
+                    completion(false)
+                }
+            case .alertSecondButtonReturn:
+                completion(true)
+            default:
+                completion(false)
+            }
+        }
     }
 
     private func closeForReal() {
@@ -1018,38 +1029,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if snapshotPath != nil { return .terminateNow }
         guard !isTerminating else { return .terminateNow }
-        requestMarkdown { [weak self] markdown in
+        confirmSaveBeforeExit { [weak self] canExit in
             guard let self else {
                 sender.reply(toApplicationShouldTerminate: true)
                 return
             }
-            let hasContent = !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            if let url = self.currentURL, hasContent {
-                try? self.writeDocument(markdown, to: url)
-            }
-            if !hasContent || self.currentURL != nil {
+            if canExit {
                 self.isTerminating = true
                 sender.reply(toApplicationShouldTerminate: true)
-                return
-            }
-            let alert = NSAlert()
-            alert.messageText = "退出前要保存吗？"
-            alert.informativeText = "当前内容还没有保存到磁盘。"
-            alert.addButton(withTitle: "保存…")
-            alert.addButton(withTitle: "直接退出")
-            alert.addButton(withTitle: "取消")
-            switch alert.runModal() {
-            case .alertFirstButtonReturn:
-                if self.presentSavePanel(markdown: markdown, suggestedName: nil) != nil {
-                    self.isTerminating = true
-                    sender.reply(toApplicationShouldTerminate: true)
-                } else {
-                    sender.reply(toApplicationShouldTerminate: false)
-                }
-            case .alertSecondButtonReturn:
-                self.isTerminating = true
-                sender.reply(toApplicationShouldTerminate: true)
-            default:
+            } else {
                 sender.reply(toApplicationShouldTerminate: false)
             }
         }
