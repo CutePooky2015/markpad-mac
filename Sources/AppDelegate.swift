@@ -392,7 +392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 "content": doc.content,
                 "format": doc.format.rawValue,
                 "saved": doc.editableInPlace,
-                "images": FileService.localImages(in: doc.content, base: base)
+                "images": FileService.localImages(in: doc.content, base: base, workspaceRoot: workspaceURL)
             ])
         } catch {
             let alert = NSAlert()

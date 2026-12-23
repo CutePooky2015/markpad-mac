@@ -249,8 +249,9 @@ enum FileService {
 
     // MARK: - 图片
 
-    /// 找出 Markdown 里引用的本地图片，转成 data URI 供编辑器内显示
-    static func localImages(in markdown: String, base: URL) -> [[String: String]] {
+    /// 找出 Markdown 里引用的本地图片，转成 data URI 供编辑器内显示。
+    /// 笔记被移进子分组后，相对路径仍可能指向工作区根目录，所以允许再按 workspaceRoot 找一次。
+    static func localImages(in markdown: String, base: URL, workspaceRoot: URL? = nil) -> [[String: String]] {
         guard let regex = try? NSRegularExpression(
             pattern: "!\\[[^\\]]*\\]\\(([^)\\s]+)(?:\\s+\"[^\"]*\")?\\)") else { return [] }
         let text = markdown as NSString
@@ -264,8 +265,11 @@ enum FileService {
             seen.insert(raw)
 
             let decoded = raw.removingPercentEncoding ?? raw
-            let fileURL = base.appendingPathComponent(decoded)
-            guard FileManager.default.fileExists(atPath: fileURL.path),
+            var candidates = [base.appendingPathComponent(decoded)]
+            if let root = workspaceRoot, root.path != base.path {
+                candidates.append(root.appendingPathComponent(decoded))
+            }
+            guard let fileURL = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }),
                   let data = try? Data(contentsOf: fileURL) else { continue }
 
             results.append([
