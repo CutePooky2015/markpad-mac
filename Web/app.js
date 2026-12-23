@@ -1191,6 +1191,26 @@
 
   btnChooseFolder.addEventListener('click', function () { post('chooseFolder'); });
   btnNewFile.addEventListener('click', createFileHere);
+
+  // 拖到侧边栏空白处 = 移回工作区根目录
+  fileTreeEl.addEventListener('dragover', function (e) {
+    if (!dragPath || e.target !== fileTreeEl) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    fileTreeEl.classList.add('drop-root');
+  });
+  fileTreeEl.addEventListener('dragleave', function (e) {
+    if (e.target === fileTreeEl) fileTreeEl.classList.remove('drop-root');
+  });
+  fileTreeEl.addEventListener('drop', function (e) {
+    if (e.target !== fileTreeEl) return;
+    e.preventDefault();
+    fileTreeEl.classList.remove('drop-root');
+    const from = e.dataTransfer.getData('text/plain') || dragPath;
+    dragPath = null;
+    const root = tree.workspace.path;
+    if (from && root && from !== root) post('moveFile', { from: from, toDir: root });
+  });
   btnNewGroup.addEventListener('click', createGroupHere);
   btnSettings.addEventListener('click', openSettings);
 
@@ -1380,6 +1400,28 @@
     return out;
   }
 
+  /// 让某个区域接收拖拽，放下即移动到该分组
+  function bindDirDrop(el, dirPath) {
+    el.addEventListener('dragover', function (e) {
+      if (!dragPath) return;
+      e.preventDefault();
+      e.stopPropagation();
+      e.dataTransfer.dropEffect = 'move';
+      el.classList.add('drop-target');
+    });
+    el.addEventListener('dragleave', function (e) {
+      if (e.target === el) el.classList.remove('drop-target');
+    });
+    el.addEventListener('drop', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove('drop-target');
+      const from = e.dataTransfer.getData('text/plain') || dragPath;
+      dragPath = null;
+      if (from && from !== dirPath) post('moveFile', { from: from, toDir: dirPath });
+    });
+  }
+
   function renderTree(nodes, container, depth) {
     container.innerHTML = '';
     if (!nodes || !nodes.length) return;
@@ -1410,25 +1452,14 @@
 
         row.addEventListener('click', function () { toggleDir(node.path); });
 
-        row.addEventListener('dragover', function (e) {
-          if (!dragPath) return;
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'move';
-          row.classList.add('drop-target');
-        });
-        row.addEventListener('dragleave', function () { row.classList.remove('drop-target'); });
-        row.addEventListener('drop', function (e) {
-          e.preventDefault();
-          row.classList.remove('drop-target');
-          const from = e.dataTransfer.getData('text/plain') || dragPath;
-          dragPath = null;
-          if (from && from !== node.path) post('moveFile', { from: from, toDir: node.path });
-        });
+        bindDirDrop(row, node.path);
 
         container.appendChild(row);
 
         if (!isCollapsed) {
           const kids = document.createElement('div');
+          kids.className = 'tree-kids';
+          bindDirDrop(kids, node.path);
           renderTree(node.children || [], kids, depth + 1);
           if (kids.childNodes.length) {
             container.appendChild(kids);
@@ -1437,6 +1468,7 @@
             hint.className = 'tree-empty';
             hint.style.paddingLeft = (26 + depth * 12) + 'px';
             hint.textContent = '空分组';
+            bindDirDrop(hint, node.path);
             container.appendChild(hint);
           }
         }
@@ -1451,10 +1483,14 @@
         row.draggable = true;
         row.addEventListener('dragstart', function (e) {
           dragPath = node.path;
+          row.classList.add('dragging');
           e.dataTransfer.effectAllowed = 'move';
           e.dataTransfer.setData('text/plain', node.path);
         });
-        row.addEventListener('dragend', function () { dragPath = null; });
+        row.addEventListener('dragend', function () {
+          dragPath = null;
+          row.classList.remove('dragging');
+        });
 
         row.addEventListener('click', function () {
           if (samePath(state.path, node.path)) return;

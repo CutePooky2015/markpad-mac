@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private(set) var webView: WKWebView!
 
     private var currentURL: URL?
+    private var cutURL: URL?
     private var pendingOpenURL: URL?
     private var pageReady = false
     private var isTerminating = false
@@ -728,6 +729,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             menu.addItem(.separator())
             menu.addItem(menuItem("重命名…", #selector(promptRenameMenu(_:)),
                                   ["path": path, "name": baseName, "isDir": false]))
+            menu.addItem(menuItem("剪切", #selector(cutPathMenu(_:)), path))
             menu.addItem(menuItem("复制", #selector(copyPathMenu(_:)), path))
             menu.addItem(menuItem("粘贴", #selector(pasteIntoMenu(_:)), folder))
             menu.addItem(menuItem("复制为副本", #selector(duplicateMenu(_:)), path))
@@ -744,6 +746,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             menu.addItem(.separator())
             menu.addItem(menuItem("重命名…", #selector(promptRenameMenu(_:)),
                                   ["path": path, "name": name, "isDir": true]))
+            menu.addItem(menuItem("剪切", #selector(cutPathMenu(_:)), path))
             menu.addItem(menuItem("复制", #selector(copyPathMenu(_:)), path))
             menu.addItem(menuItem("粘贴", #selector(pasteIntoMenu(_:)), path))
             menu.addItem(.separator())
@@ -862,9 +865,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         send("promptNewGroup", ["dir": path])
     }
 
+    @objc private func cutPathMenu(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        let url = URL(fileURLWithPath: path)
+        cutURL = url
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.writeObjects([url as NSURL])
+        showNotice("已剪切「\(url.lastPathComponent)」，粘贴到目标分组即可")
+    }
+
     @objc private func copyPathMenu(_ sender: NSMenuItem) {
         guard let path = sender.representedObject as? String else { return }
         let url = URL(fileURLWithPath: path)
+        cutURL = nil
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.writeObjects([url as NSURL])
@@ -874,6 +888,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     @objc private func pasteIntoMenu(_ sender: NSMenuItem) {
         guard let dirPath = sender.representedObject as? String else { return }
         let dir = URL(fileURLWithPath: dirPath)
+
+        // 剪切后粘贴 = 移动
+        if let source = cutURL {
+            cutURL = nil
+            guard FileManager.default.fileExists(atPath: source.path) else {
+                showNotice("原文件已不存在")
+                return
+            }
+            moveFile(from: source, toDir: dir)
+            return
+        }
+
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
         let items = NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
         guard !items.isEmpty else {

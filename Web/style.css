@@ -313,6 +313,21 @@ body.sidebar-hidden #sidebar {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
+.tree-kids.drop-target,
+.tree-empty.drop-target {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: 6px;
+}
+
+.tree-row.dragging { opacity: 0.45; }
+
+#file-tree.drop-root {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-radius: 8px;
+}
+
 .tree-row .chev {
   width: 12px;
   height: 12px;
