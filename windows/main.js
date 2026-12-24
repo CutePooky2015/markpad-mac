@@ -923,11 +923,17 @@ function createWindow() {
   });
 
   const snapshot = argValue('--snapshot');
-  if (snapshot) {
+  const evalScript = argValue('--eval');
+  if (snapshot || evalScript) {
     win.webContents.once('did-finish-load', function () {
-      setTimeout(function () {
-        const target = argValue('--open-file');
-        if (target) openURL(target);
+      const target = argValue('--open-file');
+      if (target) openURL(target);
+      if (evalScript) {
+        setTimeout(function () {
+          win.webContents.executeJavaScript(evalScript).catch(function () {});
+        }, 900);
+      }
+      if (snapshot) {
         setTimeout(function () {
           win.capturePage().then(function (image) {
             fs.writeFileSync(snapshot, image.toPNG());
@@ -937,8 +943,8 @@ function createWindow() {
             forceClose = true;
             app.quit();
           });
-        }, 1200);
-      }, 600);
+        }, 2300);
+      }
     });
   }
 }
