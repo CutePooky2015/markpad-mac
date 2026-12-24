@@ -45,3 +45,7 @@ cp -R build/MarkPad.app /Applications/
 ## 版本
 
 当前版本：0.1
+
+## 许可
+
+[MIT](LICENSE)
