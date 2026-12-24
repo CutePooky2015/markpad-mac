@@ -20,9 +20,10 @@
 ## 系统要求
 
 - macOS 12 及以上（Apple Silicon）
-- 从源码构建需要 Xcode 命令行工具（`swiftc`）
+- Windows 10 / 11（x64，见下方 Windows 版）
+- 从源码构建 macOS 版需要 Xcode 命令行工具（`swiftc`）
 
-## 构建
+## 构建（macOS）
 
 ```bash
 bash build.sh
@@ -36,10 +37,25 @@ cp -R build/MarkPad.app /Applications/
 
 首次从命令行构建的版本是 ad-hoc 签名，若系统提示"无法验证开发者"，在应用图标上右键 → 打开 即可。
 
+## Windows 版
+
+`windows/` 目录是 Electron 版，复用同一套前端，功能与 macOS 版对齐。
+
+```bash
+cd windows
+npm install
+npm start          # 开发模式运行
+npm run dist:win   # 打包 exe（建议在 Windows 或 CI 上执行）
+```
+
+推送 `v*` 标签或手动触发 GitHub Actions 的「Build Windows」工作流，会自动构建
+`MarkPad-Setup-<版本>.exe`（安装版）与 `MarkPad-<版本>-portable.exe`（免安装版）。
+
 ## 技术说明
 
 - `Sources/`：Swift 宿主（窗口、菜单、文件读写、JS 桥接、右键菜单、备份轮转）
 - `Web/`：编辑器前端（`app.js` 负责 Markdown ↔ HTML、目录树、设置；`marked` 解析、`turndown` 反向转换）
+- `windows/`：Electron 宿主，用 preload 模拟 WKWebView 的 `webkit.messageHandlers.native` 桥接，前端代码零改动复用
 - 本地文件读写全部经由原生层，网页通过 `webkit.messageHandlers.native` 与宿主通信
 
 ## 版本
