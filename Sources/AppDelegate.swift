@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var snapshotPath: String?
     private var workspaceURL: URL?
     private let workspaceKey = "MarkPadWorkspacePath"
+    private let lastDocumentKey = "MarkPadLastDocumentPath"
     private var backupEnabled = true
     private var lastSelectedText = ""
 
@@ -152,6 +153,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let url = pendingOpenURL {
                 pendingOpenURL = nil
                 openURL(url)
+            } else {
+                restoreLastDocument()
             }
         case "state":
             if let dirty = body["dirty"] as? Bool {
@@ -358,6 +361,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     // MARK: - 打开
 
+    /// 记住上次编辑的文档，下次启动时自动打开
+    private func rememberDocument(_ url: URL?) {
+        guard snapshotPath == nil else { return }
+        let defaults = UserDefaults.standard
+        if let url = url {
+            defaults.set(url.path, forKey: lastDocumentKey)
+        } else {
+            defaults.removeObject(forKey: lastDocumentKey)
+        }
+    }
+
+    private func restoreLastDocument() {
+        guard currentURL == nil else { return }
+        guard let path = UserDefaults.standard.string(forKey: lastDocumentKey), !path.isEmpty else { return }
+        let url = URL(fileURLWithPath: path)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            UserDefaults.standard.removeObject(forKey: lastDocumentKey)
+            return
+        }
+        openURL(url)
+    }
+
     private func presentOpenPanel() {
         let panel = NSOpenPanel()
         panel.message = "选择要打开的文档"
@@ -383,6 +408,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let doc = try FileService.read(resolved)
             currentURL = doc.editableInPlace ? resolved : nil
             window.representedURL = doc.editableInPlace ? resolved : nil
+            rememberDocument(doc.editableInPlace ? resolved : nil)
             updateTitle(name: resolved.lastPathComponent)
             window.isDocumentEdited = false
             let base = resolved.deletingLastPathComponent()
@@ -412,6 +438,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             self.currentURL = nil
             self.window.representedURL = nil
+            self.rememberDocument(nil)
             self.updateTitle(name: "未命名")
             self.window.isDocumentEdited = false
             self.send("newDocument")
@@ -434,6 +461,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if let url = presentSavePanel(markdown: markdown, suggestedName: suggestedFileName()) {
             currentURL = url
             window.representedURL = url
+            rememberDocument(url)
             updateTitle(name: url.lastPathComponent)
             window.isDocumentEdited = false
             send("saved", ["name": url.lastPathComponent, "path": url.path])
@@ -633,6 +661,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let current = currentURL, current.path == url.path {
                 currentURL = target
                 window.representedURL = target
+                rememberDocument(target)
                 updateTitle(name: target.lastPathComponent)
                 send("saved", ["name": target.lastPathComponent, "path": target.path])
             }
@@ -655,6 +684,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let current = currentURL, current.path == from.path {
                 currentURL = target
                 window.representedURL = target
+                rememberDocument(target)
                 updateTitle(name: target.lastPathComponent)
                 send("saved", ["name": target.lastPathComponent, "path": target.path])
             }
@@ -957,6 +987,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if let current = currentURL, current.path == path {
                 currentURL = nil
                 window.representedURL = nil
+                rememberDocument(nil)
                 updateTitle(name: "未命名")
             }
             sendWorkspace()
