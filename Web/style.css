@@ -617,6 +617,12 @@ body.mode-source #source { display: block; }
   background: var(--hover);
 }
 
+#status-version {
+  color: var(--text-2);
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
 .dot {
   width: 5px;
   height: 5px;

@@ -30,6 +30,7 @@
   const statusMode = document.getElementById('status-mode');
   const statusBlock = document.getElementById('status-block');
   const statusCount = document.getElementById('status-count');
+  const statusVersion = document.getElementById('status-version');
   const toastEl = document.getElementById('toast');
   const sidebarEl = document.getElementById('sidebar');
   const panelFiles = document.getElementById('panel-files');
@@ -1711,7 +1712,11 @@
       if (payload && payload.text) showToast(payload.text);
     },
 
-    hostInfo: function () {},
+    hostInfo: function (payload) {
+      if (!statusVersion) return;
+      const version = payload && payload.version ? payload.version : '';
+      statusVersion.textContent = version ? '版本号：' + version : '';
+    },
 
     serialize: function () { return serialize(); },
     plainText: function () { return plainText(); },

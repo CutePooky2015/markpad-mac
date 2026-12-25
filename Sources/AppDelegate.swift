@@ -149,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         switch cmd {
         case "ready":
             pageReady = true
+            send("hostInfo", ["version": Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0"])
             restoreWorkspace()
             if let url = pendingOpenURL {
                 pendingOpenURL = nil
