@@ -187,9 +187,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 requestFlushThen { self.openURL(url) }
             }
         case "createFile":
-            let dir = (body["dir"] as? String).map { URL(fileURLWithPath: $0) } ?? workspaceURL
-            guard let target = dir else { return }
-            createFile(in: target)
+            let rawDir = body["dir"] as? String ?? ""
+            let name = (body["name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if rawDir.isEmpty {
+                if let ws = workspaceURL {
+                    createFile(in: ws, name: name)
+                } else {
+                    startNewUntitled(name: name)
+                }
+            } else {
+                createFile(in: URL(fileURLWithPath: rawDir), name: name)
+            }
         case "flush":
             requestFlushThen {}
         case "notice":
@@ -437,13 +445,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             if hasContent, self.currentURL == nil {
                 guard self.presentSavePanel(markdown: markdown, suggestedName: nil) != nil else { return }
             }
-            self.currentURL = nil
-            self.window.representedURL = nil
-            self.rememberDocument(nil)
-            self.updateTitle(name: "未命名")
-            self.window.isDocumentEdited = false
-            self.send("newDocument")
+            // 新建后先进入命名界面；有工作区时直接在该目录落盘
+            self.send("promptCreateFile", ["dir": self.workspaceURL?.path ?? ""])
         }
+    }
+
+    /// 没有工作区时，新建一个以指定名称命名的未保存文档
+    private func startNewUntitled(name: String) {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = trimmed.isEmpty ? "未命名" : trimmed
+        let finalName = base.hasSuffix(".md") ? base : base + ".md"
+        currentURL = nil
+        window.representedURL = nil
+        rememberDocument(nil)
+        updateTitle(name: finalName)
+        window.isDocumentEdited = false
+        send("newDocument", ["name": finalName])
     }
 
     // MARK: - 保存
@@ -616,9 +633,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
-    private func createFile(in dir: URL) {
+    private func createFile(in dir: URL, name: String? = nil) {
+        let trimmed = (name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            // 未带名称时先让网页弹出命名输入框
+            send("promptCreateFile", ["dir": dir.path])
+            return
+        }
         do {
-            let url = try FileService.createMarkdownFile(in: dir)
+            let url = try FileService.createMarkdownFile(in: dir, preferredName: trimmed)
             openURL(url)
             sendWorkspace()
         } catch {
@@ -643,6 +666,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
+    /// 跟随主文件一起重命名/移动配套的 .bak1 / .bak2 / .bak3 备份
+    private func moveBackups(for oldURL: URL, to newURL: URL, isDir: Bool) {
+        if isDir { return }
+        let fm = FileManager.default
+        for index in 1...3 {
+            let oldBackup = oldURL.appendingPathExtension("bak\(index)")
+            guard fm.fileExists(atPath: oldBackup.path) else { continue }
+            let newBackup = newURL.appendingPathExtension("bak\(index)")
+            try? fm.removeItem(at: newBackup)
+            try? fm.moveItem(at: oldBackup, to: newBackup)
+        }
+    }
+
     private func renameItem(at url: URL, to newName: String, isDir: Bool) {
         let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
@@ -659,6 +695,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         do {
             try FileManager.default.moveItem(at: url, to: target)
+            moveBackups(for: url, to: target, isDir: isDir)
             if let current = currentURL, current.path == url.path {
                 currentURL = target
                 window.representedURL = target
@@ -682,6 +719,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
         do {
             try FileManager.default.moveItem(at: from, to: target)
+            moveBackups(for: from, to: target, isDir: false)
             if let current = currentURL, current.path == from.path {
                 currentURL = target
                 window.representedURL = target

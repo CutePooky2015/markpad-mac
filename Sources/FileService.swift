@@ -194,13 +194,19 @@ enum FileService {
     }
 
     /// 在目录下新建一个不重名的空文档
-    static func createMarkdownFile(in dir: URL) throws -> URL {
+    static func createMarkdownFile(in dir: URL, preferredName: String? = nil) throws -> URL {
         let fm = FileManager.default
-        var candidate = dir.appendingPathComponent("未命名.md")
+        let base: String
+        if let preferred = preferredName?.trimmingCharacters(in: .whitespacesAndNewlines), !preferred.isEmpty {
+            base = preferred
+        } else {
+            base = "未命名"
+        }
+        var candidate = dir.appendingPathComponent(base.hasSuffix(".md") ? base : base + ".md")
         var index = 1
         while fm.fileExists(atPath: candidate.path) {
             index += 1
-            candidate = dir.appendingPathComponent("未命名 \(index).md")
+            candidate = dir.appendingPathComponent(base + " \(index).md")
         }
         try "".write(to: candidate, atomically: true, encoding: .utf8)
         return candidate
